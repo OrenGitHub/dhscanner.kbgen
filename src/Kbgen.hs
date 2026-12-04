@@ -61,10 +61,12 @@ module Kbgen (
     Call1stPartyFuncDefinedInFile(..),
     CallMethodOf1stPartyImportedName(..),
     FieldReadOf1stPartyImportedName(..),
+    FieldReadOf1stPartyDir(..),
     ReturnValueOfCall(..),
     CallMethodOfReturnValue(..),
     ImportedName(..),
     ImportedFromFile(..),
+    ImportedFromDir(..),
     ParamName(..),
     CallMethodOfClass(..),
     ConstString(..),
@@ -492,6 +494,49 @@ data FieldReadOf1stPartyImportedName = FieldReadOf1stPartyImportedName
     FieldName -- ^
     ImportedName -- ^
     ImportedFromFile -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_field_read_of_1st_party_dir_name( FieldRead, Name, Dir ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A name read from a 1st party package ( a directory import, e.g. go ),
+-- used as a value rather than called : a function passed by name. @Dir@ is
+-- the package's directory, the same spelling as in 'FuncDef'. The dir
+-- counterpart of 'FieldReadOf1stPartyImportedName'.
+--
+-- Code snippet ( Go ):
+--
+-- @
+-- import "example.dev\/routers\/users"
+--
+-- r.Get( "\/users", users.List )      \/\/ users.List : a 1st party function, by name
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- route_handler( Arg, Func ) :-
+--     kb_field_read_of_1st_party_dir_name( Arg, Name, Dir ),
+--     kb_func_def( Func, Name, _, Dir ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'FuncDef'
+--
+data FieldReadOf1stPartyDir = FieldReadOf1stPartyDir
+    FieldRead -- ^
+    FieldName -- ^
+    ImportedFromDir -- ^
     deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
 -- |
@@ -1605,6 +1650,7 @@ data FuncDefinedInFile = FuncDefinedInFile FilePath deriving ( Show, Eq, Ord, Ge
 data ScriptFileName = ScriptFileName FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data ImportedName = ImportedName String deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data ImportedFromFile = ImportedFromFile FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+data ImportedFromDir = ImportedFromDir FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data ClassDefinedInFile = ClassDefinedInFile FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data SuperDefinedInFile = SuperDefinedInFile FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
@@ -1658,6 +1704,7 @@ data Fact
    | Call1stPartyFuncDefinedInFileCtor Call1stPartyFuncDefinedInFile
    | CallMethodOf1stPartyImportedNameCtor CallMethodOf1stPartyImportedName
    | FieldReadOf1stPartyImportedNameCtor FieldReadOf1stPartyImportedName
+   | FieldReadOf1stPartyDirCtor FieldReadOf1stPartyDir
    | ReturnValueOfCallCtor ReturnValueOfCall
    | CallMethodOfReturnValueCtor CallMethodOfReturnValue
    | CallMethodOfUntypedNamedParamCtor CallMethodOfUntypedNamedParam
@@ -1710,6 +1757,7 @@ prologify (Call1stPartyFuncDefinedInDirCtor content) = prologify_Call1stPartyFun
 prologify (Call1stPartyFuncDefinedInFileCtor content) = prologify_Call1stPartyFuncDefinedInFile content
 prologify (CallMethodOf1stPartyImportedNameCtor content) = prologify_CallMethodOf1stPartyImportedName content
 prologify (FieldReadOf1stPartyImportedNameCtor content) = prologify_FieldReadOf1stPartyImportedName content
+prologify (FieldReadOf1stPartyDirCtor content) = prologify_FieldReadOf1stPartyDir content
 prologify (ReturnValueOfCallCtor content) = prologify_ReturnValueOfCall content
 prologify (CallMethodOfReturnValueCtor content) = prologify_CallMethodOfReturnValue content
 prologify (CallMethodOfUntypedNamedParamCtor content) = prologify_CallMethodOfUntypedNamedParam content
@@ -1902,6 +1950,10 @@ prologify_CallMethodOf1stPartyImportedName (CallMethodOf1stPartyImportedName (Ca
 prologify_FieldReadOf1stPartyImportedName :: FieldReadOf1stPartyImportedName -> String
 prologify_FieldReadOf1stPartyImportedName (FieldReadOf1stPartyImportedName (FieldRead r) (FieldName field) (ImportedName name) (ImportedFromFile f)) =
     printf "kb_field_read_of_1st_party_imported_name( %s, \'%s\', \'%s\', \'%s\' )." (locationify r) (quoted field) (quoted name) (quoted f)
+
+prologify_FieldReadOf1stPartyDir :: FieldReadOf1stPartyDir -> String
+prologify_FieldReadOf1stPartyDir (FieldReadOf1stPartyDir (FieldRead r) (FieldName field) (ImportedFromDir d)) =
+    printf "kb_field_read_of_1st_party_dir_name( %s, '%s', '%s' )." (locationify r) (quoted field) (quoted d)
 
 prologify_ReturnValueOfCall :: ReturnValueOfCall -> String
 prologify_ReturnValueOfCall (ReturnValueOfCall (ReturnValue v) (Call c)) =
