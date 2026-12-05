@@ -62,6 +62,8 @@ module Kbgen (
     CallMethodOf1stPartyImportedName(..),
     FieldReadOf1stPartyImportedName(..),
     FieldReadOf1stPartyDir(..),
+    CallMethodOf1stPartyDirName(..),
+    ClassDefInDir(..),
     ReturnValueOfCall(..),
     CallMethodOfReturnValue(..),
     ImportedName(..),
@@ -130,6 +132,7 @@ module Kbgen (
     FuncDefinedInDir(..),
     FuncDefinedInFile(..),
     ClassDefinedInFile(..),
+    ClassDefinedInDir(..),
     SuperDefinedInFile(..),
     SuperQualifiedName(..),
     ConstStr(..),
@@ -537,6 +540,101 @@ data FieldReadOf1stPartyDir = FieldReadOf1stPartyDir
     FieldRead -- ^
     FieldName -- ^
     ImportedFromDir -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_call_method_of_1st_party_dir_name( Call, Method, Name, Dir ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A method called on a value whose type is a name of a 1st party package
+-- ( a directory import, e.g. go ) : a struct field, a param or a variable
+-- typed @pkg.Name@. @Name@ is the type's name, @Dir@ the package's directory,
+-- the same spelling as in 'ClassDefInDir'. The dir counterpart of
+-- 'CallMethodOf1stPartyImportedName'.
+--
+-- Code snippet ( Go ):
+--
+-- @
+-- import "example.dev\/notify"
+--
+-- type Service struct {
+--     sender notify.Sender
+-- }
+--
+-- func ( s *Service ) Welcome( to string ) {
+--     s.sender.Send( to )      \/\/ Send of notify.Sender
+-- }
+-- @
+--
+-- @
+-- kb_call_method_of_1st_party_dir_name( Call, \'Send\', \'Sender\', \'notify\' ).
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- callgraph_dir_name_callee( Call, Callee ) :-
+--     kb_call_method_of_1st_party_dir_name( Call, Method, Name, Dir ),
+--     kb_class_def( Class, Name, _ ),
+--     kb_class_defined_in_dir( Class, Dir ),
+--     kb_method_of_class( Callee, Class ),
+--     kb_method_has_name( Callee, Method ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'ClassDef'
+--     * 'ClassDefInDir'
+--     * 'MethodOfClass'
+--     * 'MethodHasName'
+--
+data CallMethodOf1stPartyDirName = CallMethodOf1stPartyDirName
+    Call -- ^
+    MethodName -- ^
+    ImportedName -- ^
+    ImportedFromDir -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_class_defined_in_dir( Class, Dir ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- The directory of the file that defines a class, next to 'ClassDef' : a
+-- class of a 1st party package ( a directory import, e.g. go ) is found by
+-- its name and its package's directory, as in
+-- 'CallMethodOf1stPartyDirName'. @Dir@ has the same spelling as in 'FuncDef'.
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- dir_class( Class, Name, Dir ) :-
+--     kb_class_def( Class, Name, _ ),
+--     kb_class_defined_in_dir( Class, Dir ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'ClassDef'
+--
+data ClassDefInDir = ClassDefInDir
+    Class -- ^
+    ClassDefinedInDir -- ^
     deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
 -- |
@@ -1652,6 +1750,7 @@ data ImportedName = ImportedName String deriving ( Show, Eq, Ord, Generic, ToJSO
 data ImportedFromFile = ImportedFromFile FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data ImportedFromDir = ImportedFromDir FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data ClassDefinedInFile = ClassDefinedInFile FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+data ClassDefinedInDir = ClassDefinedInDir FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data SuperDefinedInFile = SuperDefinedInFile FilePath deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
 -- |
@@ -1705,6 +1804,8 @@ data Fact
    | CallMethodOf1stPartyImportedNameCtor CallMethodOf1stPartyImportedName
    | FieldReadOf1stPartyImportedNameCtor FieldReadOf1stPartyImportedName
    | FieldReadOf1stPartyDirCtor FieldReadOf1stPartyDir
+   | CallMethodOf1stPartyDirNameCtor CallMethodOf1stPartyDirName
+   | ClassDefInDirCtor ClassDefInDir
    | ReturnValueOfCallCtor ReturnValueOfCall
    | CallMethodOfReturnValueCtor CallMethodOfReturnValue
    | CallMethodOfUntypedNamedParamCtor CallMethodOfUntypedNamedParam
@@ -1758,6 +1859,8 @@ prologify (Call1stPartyFuncDefinedInFileCtor content) = prologify_Call1stPartyFu
 prologify (CallMethodOf1stPartyImportedNameCtor content) = prologify_CallMethodOf1stPartyImportedName content
 prologify (FieldReadOf1stPartyImportedNameCtor content) = prologify_FieldReadOf1stPartyImportedName content
 prologify (FieldReadOf1stPartyDirCtor content) = prologify_FieldReadOf1stPartyDir content
+prologify (CallMethodOf1stPartyDirNameCtor content) = prologify_CallMethodOf1stPartyDirName content
+prologify (ClassDefInDirCtor content) = prologify_ClassDefInDir content
 prologify (ReturnValueOfCallCtor content) = prologify_ReturnValueOfCall content
 prologify (CallMethodOfReturnValueCtor content) = prologify_CallMethodOfReturnValue content
 prologify (CallMethodOfUntypedNamedParamCtor content) = prologify_CallMethodOfUntypedNamedParam content
@@ -1954,6 +2057,14 @@ prologify_FieldReadOf1stPartyImportedName (FieldReadOf1stPartyImportedName (Fiel
 prologify_FieldReadOf1stPartyDir :: FieldReadOf1stPartyDir -> String
 prologify_FieldReadOf1stPartyDir (FieldReadOf1stPartyDir (FieldRead r) (FieldName field) (ImportedFromDir d)) =
     printf "kb_field_read_of_1st_party_dir_name( %s, '%s', '%s' )." (locationify r) (quoted field) (quoted d)
+
+prologify_CallMethodOf1stPartyDirName :: CallMethodOf1stPartyDirName -> String
+prologify_CallMethodOf1stPartyDirName (CallMethodOf1stPartyDirName (Call call) (MethodName m) (ImportedName name) (ImportedFromDir d)) =
+    printf "kb_call_method_of_1st_party_dir_name( %s, '%s', '%s', '%s' )." (locationify call) (quoted m) (quoted name) (quoted d)
+
+prologify_ClassDefInDir :: ClassDefInDir -> String
+prologify_ClassDefInDir (ClassDefInDir (Class c) (ClassDefinedInDir d)) =
+    printf "kb_class_defined_in_dir( %s, '%s' )." (locationify c) (quoted d)
 
 prologify_ReturnValueOfCall :: ReturnValueOfCall -> String
 prologify_ReturnValueOfCall (ReturnValueOfCall (ReturnValue v) (Call c)) =
