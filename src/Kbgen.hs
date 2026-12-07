@@ -156,6 +156,7 @@ import qualified Data.Text as T
 
 -- general qualified imports
 import qualified Data.List as List
+import qualified Data.Char as Char
 
 -- project imports
 import Location
@@ -1899,7 +1900,10 @@ prologify_FuncDef (FuncDef (Func loc) (Token.FuncName (Token.Named name _)) (Fun
 -- are escaped, so source strings like @\\[@ or @it's@ load verbatim.
 -- Line breaks are escaped too ( @\\n@ / @\\r@ ), so every fact stays
 -- on one line of the kb while the atom still reads back as the
--- original multi-line string ( dhscanner.runner#236 ).
+-- original multi-line string ( dhscanner.runner#236 ). Every other
+-- control character ( eg the NUL of a JS @\\0@ escape ) is written as
+-- a prolog hex escape @\\xH\\@ : the kb never holds a raw control
+-- character ( the queryengine sorts the facts as NUL terminated records ).
 quoted :: String -> String
 quoted = concatMap quoted'
 
@@ -1908,7 +1912,9 @@ quoted' '\\' = "\\\\"
 quoted' '\'' = "\\'"
 quoted' '\n' = "\\n"
 quoted' '\r' = "\\r"
-quoted' c = [c]
+quoted' c
+    | Char.isControl c = printf "\\x%x\\" (Char.ord c)
+    | otherwise = [c]
 
 prologify_ConstString' :: Location -> String -> String
 prologify_ConstString' l value = printf "kb_const_string( %s, \'%s\' )." (locationify l) (quoted value)

@@ -241,8 +241,18 @@ testPrologifyConstStringEscapesLineBreaks =
         expected = "kb_const_string( " ++ locationify loc ++ ", '# first\\nsecond\\r\\nit\\'s \\\\ third' )."
     in prologify (ConstStringCtor c) `shouldBe` expected
 
+-- a NUL or another control character is a prolog hex escape, never a raw byte
+testPrologifyConstStringEscapesControlChars :: IO ()
+testPrologifyConstStringEscapesControlChars =
+    let loc = sampleLoc 1
+        value = "\0prefix\ttab\ESC"
+        c = ConstString (ConstStr loc) (Token.ConstStr value (sampleLoc 1))
+        expected = "kb_const_string( " ++ locationify loc ++ ", '\\x0\\prefix\\x9\\tab\\x1b\\' )."
+    in prologify (ConstStringCtor c) `shouldBe` expected
+
 tests :: Spec
 tests = do
+    it' testPrologifyConstStringEscapesControlChars "kb_const_string escapes NUL and other control characters as prolog hex escapes"
     it' testPrologifyConstStringEscapesLineBreaks "kb_const_string escapes line breaks, so one fact = one line"
     it' testPrologifyCallResolved1stPartyImport "kb_call_resolved of a 1st party import member is tagged, not Haskell show"
     it' testPrologifyFqnShapes "prologifyFqn spells every fqn shape without Haskell show"
