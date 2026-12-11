@@ -62,6 +62,7 @@ module Kbgen (
     CallMethodOf1stPartyImportedName(..),
     FieldReadOf1stPartyImportedName(..),
     FieldReadOf1stPartyDir(..),
+    FieldReadOfClass(..),
     CallMethodOf1stPartyDirName(..),
     ClassDefInDir(..),
     ReturnValueOfCall(..),
@@ -541,6 +542,54 @@ data FieldReadOf1stPartyDir = FieldReadOf1stPartyDir
     FieldRead -- ^
     FieldName -- ^
     ImportedFromDir -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_field_read_of_class( FieldRead, Field, Class ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A field read off an instance of a 1st party class ( @this.x@ , @self.x@ ),
+-- used as a value rather than called. @Class@ is the class, the same
+-- location as in 'CallMethodOfClass'. When @Field@ names a method of the
+-- class, the read is a reference to that method : a handler kept in a
+-- table and called later. The field read counterpart of 'CallMethodOfClass'.
+--
+-- Code snippet ( TypeScript ):
+--
+-- @
+-- class Shapes {
+--     area( kind, s ) { const f = { square: this.square, circle: this.circle }[ kind ]; return f.call( this, s ); }
+--     square( s ) { .. }
+--     circle( s ) { .. }
+-- }
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- method_reference( FieldRead, Method ) :-
+--     kb_field_read_of_class( FieldRead, Name, Class ),
+--     kb_method_of_class( Method, Class ),
+--     kb_method_has_name( Method, Name ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'MethodOfClass'
+--     * 'MethodHasName'
+--
+data FieldReadOfClass = FieldReadOfClass
+    FieldRead -- ^
+    FieldName -- ^
+    Class -- ^
     deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
 -- |
@@ -1805,6 +1854,7 @@ data Fact
    | CallMethodOf1stPartyImportedNameCtor CallMethodOf1stPartyImportedName
    | FieldReadOf1stPartyImportedNameCtor FieldReadOf1stPartyImportedName
    | FieldReadOf1stPartyDirCtor FieldReadOf1stPartyDir
+   | FieldReadOfClassCtor FieldReadOfClass
    | CallMethodOf1stPartyDirNameCtor CallMethodOf1stPartyDirName
    | ClassDefInDirCtor ClassDefInDir
    | ReturnValueOfCallCtor ReturnValueOfCall
@@ -1860,6 +1910,7 @@ prologify (Call1stPartyFuncDefinedInFileCtor content) = prologify_Call1stPartyFu
 prologify (CallMethodOf1stPartyImportedNameCtor content) = prologify_CallMethodOf1stPartyImportedName content
 prologify (FieldReadOf1stPartyImportedNameCtor content) = prologify_FieldReadOf1stPartyImportedName content
 prologify (FieldReadOf1stPartyDirCtor content) = prologify_FieldReadOf1stPartyDir content
+prologify (FieldReadOfClassCtor content) = prologify_FieldReadOfClass content
 prologify (CallMethodOf1stPartyDirNameCtor content) = prologify_CallMethodOf1stPartyDirName content
 prologify (ClassDefInDirCtor content) = prologify_ClassDefInDir content
 prologify (ReturnValueOfCallCtor content) = prologify_ReturnValueOfCall content
@@ -2063,6 +2114,10 @@ prologify_FieldReadOf1stPartyImportedName (FieldReadOf1stPartyImportedName (Fiel
 prologify_FieldReadOf1stPartyDir :: FieldReadOf1stPartyDir -> String
 prologify_FieldReadOf1stPartyDir (FieldReadOf1stPartyDir (FieldRead r) (FieldName field) (ImportedFromDir d)) =
     printf "kb_field_read_of_1st_party_dir_name( %s, '%s', '%s' )." (locationify r) (quoted field) (quoted d)
+
+prologify_FieldReadOfClass :: FieldReadOfClass -> String
+prologify_FieldReadOfClass (FieldReadOfClass (FieldRead r) (FieldName field) (Class c)) =
+    printf "kb_field_read_of_class( %s, '%s', %s )." (locationify r) (quoted field) (locationify c)
 
 prologify_CallMethodOf1stPartyDirName :: CallMethodOf1stPartyDirName -> String
 prologify_CallMethodOf1stPartyDirName (CallMethodOf1stPartyDirName (Call call) (MethodName m) (ImportedName name) (ImportedFromDir d)) =
