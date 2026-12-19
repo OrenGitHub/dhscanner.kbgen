@@ -63,6 +63,9 @@ module Kbgen (
     FieldReadOf1stPartyImportedName(..),
     FieldReadOf1stPartyDir(..),
     FieldReadOfClass(..),
+    FieldReadOfValue(..),
+    CallMethodOfValue(..),
+    FieldWriteOfClass(..),
     CallMethodOf1stPartyDirName(..),
     ClassDefInDir(..),
     ReturnValueOfCall(..),
@@ -124,6 +127,7 @@ module Kbgen (
     CallResolved(..),
     FieldReadResolved(..),
     FieldRead(..),
+    Receiver(..),
     ReturnValue(..),
     CalledFrom(..),
     CalledFromScript(..),
@@ -588,6 +592,140 @@ data FieldReadOf1stPartyDir = FieldReadOf1stPartyDir
 --
 data FieldReadOfClass = FieldReadOfClass
     FieldRead -- ^
+    FieldName -- ^
+    Class -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_field_read_of_value( FieldRead, Field, Receiver ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A field read off any value but @this@ / @self@ ( those are
+-- 'FieldReadOfClass' ) : a param, a local, another field read. @Receiver@
+-- is the location of that value, the same location its dataflow edges use
+-- ( a param's location for a param ). Reads that are a call's callee are
+-- left out : 'CallResolved' already covers them. The field read twin of
+-- 'CallMethodOfReturnValue'.
+--
+-- Code snippet ( PHP ):
+--
+-- @
+-- function render( $post ) {
+--     return $post->title;
+-- }
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- read_of_param_field( FieldRead, Field, Param ) :-
+--     kb_field_read_of_value( FieldRead, Field, Param ),
+--     kb_param_i_of_callable( Param, _, _ ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'ParamiOfCallable'
+--
+data FieldReadOfValue = FieldReadOfValue
+    FieldRead -- ^
+    FieldName -- ^
+    Receiver -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_call_method_of_value( Call, MethodName, Receiver ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A method called on any value but @this@ / @self@ : a param, a local, a
+-- field read, what another call returns. @Receiver@ is the location of that
+-- value, the same location its dataflow edges use. The call twin of
+-- 'FieldReadOfValue' : the method name and the receiver of a call whose
+-- 'CallResolved' fqn is not a 1st party one.
+--
+-- Code snippet ( PHP ):
+--
+-- @
+-- function publish( $post ) {
+--     $post->author->notify();
+-- }
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- method_call_on_field_read( Call, Method, Field ) :-
+--     kb_call_method_of_value( Call, Method, Read ),
+--     kb_field_read_of_value( Read, Field, _ ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'FieldReadOfValue'
+--
+data CallMethodOfValue = CallMethodOfValue
+    Call -- ^
+    MethodName -- ^
+    Receiver -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_field_write_of_class( Value, Field, Class ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A write of @Value@ to a field of an instance of a 1st party class
+-- ( @this.x = v@ , @self.x = v@ ). @Class@ is the class, the same location
+-- as in 'FieldReadOfClass', so a read of that field joins its writes by
+-- ( @Field@, @Class@ ). The write counterpart of 'FieldReadOfClass'.
+--
+-- Code snippet ( PHP ):
+--
+-- @
+-- class Renderer {
+--     private $post;
+--     public function __construct( Post $post ) { $this->post = $post; }
+--     public function title() { return $this->post->title; }
+-- }
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- field_holds( FieldRead, Value ) :-
+--     kb_field_read_of_class( FieldRead, Field, Class ),
+--     kb_field_write_of_class( Value, Field, Class ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'FieldReadOfClass'
+--
+data FieldWriteOfClass = FieldWriteOfClass
+    AssignedValue -- ^
     FieldName -- ^
     Class -- ^
     deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
@@ -1761,6 +1899,7 @@ data DataflowEdge = DataflowEdge
 data Arg = Arg Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data Call = Call Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data FieldRead = FieldRead Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+data Receiver = Receiver Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data Param = Param Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data Class = Class Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
@@ -1855,6 +1994,9 @@ data Fact
    | FieldReadOf1stPartyImportedNameCtor FieldReadOf1stPartyImportedName
    | FieldReadOf1stPartyDirCtor FieldReadOf1stPartyDir
    | FieldReadOfClassCtor FieldReadOfClass
+   | FieldReadOfValueCtor FieldReadOfValue
+   | CallMethodOfValueCtor CallMethodOfValue
+   | FieldWriteOfClassCtor FieldWriteOfClass
    | CallMethodOf1stPartyDirNameCtor CallMethodOf1stPartyDirName
    | ClassDefInDirCtor ClassDefInDir
    | ReturnValueOfCallCtor ReturnValueOfCall
@@ -1911,6 +2053,9 @@ prologify (CallMethodOf1stPartyImportedNameCtor content) = prologify_CallMethodO
 prologify (FieldReadOf1stPartyImportedNameCtor content) = prologify_FieldReadOf1stPartyImportedName content
 prologify (FieldReadOf1stPartyDirCtor content) = prologify_FieldReadOf1stPartyDir content
 prologify (FieldReadOfClassCtor content) = prologify_FieldReadOfClass content
+prologify (FieldReadOfValueCtor content) = prologify_FieldReadOfValue content
+prologify (CallMethodOfValueCtor content) = prologify_CallMethodOfValue content
+prologify (FieldWriteOfClassCtor content) = prologify_FieldWriteOfClass content
 prologify (CallMethodOf1stPartyDirNameCtor content) = prologify_CallMethodOf1stPartyDirName content
 prologify (ClassDefInDirCtor content) = prologify_ClassDefInDir content
 prologify (ReturnValueOfCallCtor content) = prologify_ReturnValueOfCall content
@@ -2118,6 +2263,18 @@ prologify_FieldReadOf1stPartyDir (FieldReadOf1stPartyDir (FieldRead r) (FieldNam
 prologify_FieldReadOfClass :: FieldReadOfClass -> String
 prologify_FieldReadOfClass (FieldReadOfClass (FieldRead r) (FieldName field) (Class c)) =
     printf "kb_field_read_of_class( %s, '%s', %s )." (locationify r) (quoted field) (locationify c)
+
+prologify_FieldReadOfValue :: FieldReadOfValue -> String
+prologify_FieldReadOfValue (FieldReadOfValue (FieldRead r) (FieldName field) (Receiver v)) =
+    printf "kb_field_read_of_value( %s, '%s', %s )." (locationify r) (quoted field) (locationify v)
+
+prologify_CallMethodOfValue :: CallMethodOfValue -> String
+prologify_CallMethodOfValue (CallMethodOfValue (Call c) (MethodName m) (Receiver v)) =
+    printf "kb_call_method_of_value( %s, '%s', %s )." (locationify c) (quoted m) (locationify v)
+
+prologify_FieldWriteOfClass :: FieldWriteOfClass -> String
+prologify_FieldWriteOfClass (FieldWriteOfClass (AssignedValue v) (FieldName field) (Class c)) =
+    printf "kb_field_write_of_class( %s, '%s', %s )." (locationify v) (quoted field) (locationify c)
 
 prologify_CallMethodOf1stPartyDirName :: CallMethodOf1stPartyDirName -> String
 prologify_CallMethodOf1stPartyDirName (CallMethodOf1stPartyDirName (Call call) (MethodName m) (ImportedName name) (ImportedFromDir d)) =
