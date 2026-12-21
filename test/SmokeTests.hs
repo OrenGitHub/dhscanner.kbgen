@@ -10,6 +10,8 @@ import Kbgen
     , ReturnValue (..)
     , CallResolved (..)
     , ImportedFromFile (..)
+    , ImportedFromDir (..)
+    , FieldReadOf1stPartyDirType (..)
     , ImportedName (..)
     , MethodName (..)
     , prologifyFqn
@@ -250,8 +252,17 @@ testPrologifyConstStringEscapesControlChars =
         expected = "kb_const_string( " ++ locationify loc ++ ", '\\x0\\prefix\\x9\\tab\\x1b\\' )."
     in prologify (ConstStringCtor c) `shouldBe` expected
 
+-- a method of a 1st party dir type used as a value ( go ) : the read twin of kb_call_method_of_1st_party_dir_name
+testPrologifyFieldReadOf1stPartyDirType :: IO ()
+testPrologifyFieldReadOf1stPartyDirType =
+    let loc = sampleLoc 1
+        r = FieldReadOf1stPartyDirType (FieldRead loc) (FieldName "Send") (ImportedName "Sender") (ImportedFromDir "notify")
+        expected = "kb_field_read_of_1st_party_dir_type( " ++ locationify loc ++ ", 'Send', 'Sender', 'notify' )."
+    in prologify (FieldReadOf1stPartyDirTypeCtor r) `shouldBe` expected
+
 tests :: Spec
 tests = do
+    it' testPrologifyFieldReadOf1stPartyDirType "prologify_FieldReadOf1stPartyDirType should render kb_field_read_of_1st_party_dir_type( <field read>, '<field>', '<type>', '<dir>' )."
     it' testPrologifyConstStringEscapesControlChars "kb_const_string escapes NUL and other control characters as prolog hex escapes"
     it' testPrologifyConstStringEscapesLineBreaks "kb_const_string escapes line breaks, so one fact = one line"
     it' testPrologifyCallResolved1stPartyImport "kb_call_resolved of a 1st party import member is tagged, not Haskell show"

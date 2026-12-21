@@ -67,6 +67,7 @@ module Kbgen (
     CallMethodOfValue(..),
     FieldWriteOfClass(..),
     CallMethodOf1stPartyDirName(..),
+    FieldReadOf1stPartyDirType(..),
     ClassDefInDir(..),
     ReturnValueOfCall(..),
     CallMethodOfReturnValue(..),
@@ -787,6 +788,68 @@ data FieldWriteOfClass = FieldWriteOfClass
 data CallMethodOf1stPartyDirName = CallMethodOf1stPartyDirName
     Call -- ^
     MethodName -- ^
+    ImportedName -- ^
+    ImportedFromDir -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_field_read_of_1st_party_dir_type( FieldRead, Field, Name, Dir ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- A field read off a value whose type is a name of a 1st party package
+-- ( a directory import, e.g. go ) : the read twin of
+-- 'CallMethodOf1stPartyDirName'. A method used as a value, not called, is
+-- such a read ( a method value passed as a callback ). @Name@ is the type's
+-- name, @Dir@ the package's directory, the same spelling as in
+-- 'ClassDefInDir'.
+--
+-- Code snippet ( Go ):
+--
+-- @
+-- import "example.dev\/notify"
+--
+-- type Service struct {
+--     sender notify.Sender
+-- }
+--
+-- func ( s *Service ) Hooks( bus *Bus ) {
+--     bus.Subscribe( "welcome", s.sender.Send )      \/\/ Send of notify.Sender, not called
+-- }
+-- @
+--
+-- @
+-- kb_field_read_of_1st_party_dir_type( FieldRead, \'Send\', \'Sender\', \'notify\' ).
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- method_value_of_dir_type( FieldRead, Method ) :-
+--     kb_field_read_of_1st_party_dir_type( FieldRead, Name, TypeName, Dir ),
+--     kb_class_def( Class, TypeName, _ ),
+--     kb_class_defined_in_dir( Class, Dir ),
+--     kb_method_of_class( Method, Class ),
+--     kb_method_has_name( Method, Name ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'ClassDef'
+--     * 'ClassDefInDir'
+--     * 'MethodOfClass'
+--     * 'MethodHasName'
+--
+data FieldReadOf1stPartyDirType = FieldReadOf1stPartyDirType
+    FieldRead -- ^
+    FieldName -- ^
     ImportedName -- ^
     ImportedFromDir -- ^
     deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
@@ -1998,6 +2061,7 @@ data Fact
    | CallMethodOfValueCtor CallMethodOfValue
    | FieldWriteOfClassCtor FieldWriteOfClass
    | CallMethodOf1stPartyDirNameCtor CallMethodOf1stPartyDirName
+   | FieldReadOf1stPartyDirTypeCtor FieldReadOf1stPartyDirType
    | ClassDefInDirCtor ClassDefInDir
    | ReturnValueOfCallCtor ReturnValueOfCall
    | CallMethodOfReturnValueCtor CallMethodOfReturnValue
@@ -2057,6 +2121,7 @@ prologify (FieldReadOfValueCtor content) = prologify_FieldReadOfValue content
 prologify (CallMethodOfValueCtor content) = prologify_CallMethodOfValue content
 prologify (FieldWriteOfClassCtor content) = prologify_FieldWriteOfClass content
 prologify (CallMethodOf1stPartyDirNameCtor content) = prologify_CallMethodOf1stPartyDirName content
+prologify (FieldReadOf1stPartyDirTypeCtor content) = prologify_FieldReadOf1stPartyDirType content
 prologify (ClassDefInDirCtor content) = prologify_ClassDefInDir content
 prologify (ReturnValueOfCallCtor content) = prologify_ReturnValueOfCall content
 prologify (CallMethodOfReturnValueCtor content) = prologify_CallMethodOfReturnValue content
@@ -2279,6 +2344,10 @@ prologify_FieldWriteOfClass (FieldWriteOfClass (AssignedValue v) (FieldName fiel
 prologify_CallMethodOf1stPartyDirName :: CallMethodOf1stPartyDirName -> String
 prologify_CallMethodOf1stPartyDirName (CallMethodOf1stPartyDirName (Call call) (MethodName m) (ImportedName name) (ImportedFromDir d)) =
     printf "kb_call_method_of_1st_party_dir_name( %s, '%s', '%s', '%s' )." (locationify call) (quoted m) (quoted name) (quoted d)
+
+prologify_FieldReadOf1stPartyDirType :: FieldReadOf1stPartyDirType -> String
+prologify_FieldReadOf1stPartyDirType (FieldReadOf1stPartyDirType (FieldRead r) (FieldName field) (ImportedName name) (ImportedFromDir d)) =
+    printf "kb_field_read_of_1st_party_dir_type( %s, '%s', '%s', '%s' )." (locationify r) (quoted field) (quoted name) (quoted d)
 
 prologify_ClassDefInDir :: ClassDefInDir -> String
 prologify_ClassDefInDir (ClassDefInDir (Class c) (ClassDefinedInDir d)) =
