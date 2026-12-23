@@ -54,6 +54,7 @@
 module Kbgen (
     KeywordArgForCall(..),
     ParamResolvedType(..),
+    VarResolvedType(..),
     ClassDef(..),
     FuncDef(..),
     Call1stPartyFuncDefinedInDir(..),
@@ -115,6 +116,7 @@ module Kbgen (
     Call(..),
     Class(..),
     Param(..),
+    LocalVar(..),
     Method(..),
     Callable(..),
     Keyword(..),
@@ -245,6 +247,53 @@ data KeywordArgForCall = KeywordArgForCall
 --
 data ParamResolvedType = ParamResolvedType
     Param -- ^
+    ResolvedType -- ^
+    deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+
+-- |
+--
+-- __Name__
+--
+-- This is how the fact will look inside the Prolog file
+--
+-- @
+-- kb_var_has_resolved_type( Var, ResolvedType ).
+-- @
+--
+-- __When should I use this fact__
+--
+-- The declared type of a local variable, the twin of 'ParamResolvedType'.
+-- A local used as an arg is named by its declaration ( the @Arg@ of
+-- 'ArgiForCall' ), so the static type of that arg is known. Java picks an
+-- overload by the static types of the args. Only a type the code names
+-- ( an import, a class ) is a resolved type : a value of an unknown call
+-- ( @var s = x.get()@ ) gives no fact.
+--
+-- Code snippet ( Java ):
+--
+-- @
+-- String json = event.get( "body" ).asText();
+-- Store.parse( json );      \/\/ parse( String ), not parse( Path )
+-- @
+--
+-- @
+-- kb_var_has_resolved_type( Var, \'java.lang.String\' ).
+-- @
+--
+-- __Writing a predicate with this fact and others__
+--
+-- @
+-- arg_of_type( Call, Index, Type ) :-
+--     kb_arg_i_for_call( Arg, Index, Call ),
+--     kb_var_has_resolved_type( Arg, Type ).
+-- @
+--
+-- Other facts combined in this predicate:
+--
+--     * 'ArgiForCall'
+--
+data VarResolvedType = VarResolvedType
+    LocalVar -- ^
     ResolvedType -- ^
     deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
@@ -1964,6 +2013,7 @@ data Call = Call Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data FieldRead = FieldRead Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data Receiver = Receiver Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data Param = Param Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
+data LocalVar = LocalVar Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 data Class = Class Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
 
 data To = To Location deriving ( Show, Eq, Ord, Generic, ToJSON, FromJSON )
@@ -2044,6 +2094,7 @@ data Fact
    | ParamiOfCallableCtor ParamiOfCallable
    | KeywordArgForCallCtor KeywordArgForCall
    | ParamResolvedTypeCtor ParamResolvedType
+   | VarResolvedTypeCtor VarResolvedType
    | CallMethodOfClassCtor CallMethodOfClass
    | CallableAnnotationCtor CallableAnnotation
    | ParamAnnotationCtor ParamAnnotation
@@ -2103,6 +2154,7 @@ prologify (MethodHasNameCtor content) = prologify_MethodHasName content
 prologify (ClassAnnotationCtor content) = prologify_ClassAnnotation content
 prologify (ParamiOfCallableCtor content) = prologify_ParamiOfCallable content
 prologify (ParamResolvedTypeCtor content) = prologify_ParamResolvedType content
+prologify (VarResolvedTypeCtor content) = prologify_VarResolvedType content
 prologify (CallMethodOfClassCtor content) = prologify_CallMethodOfClass content
 prologify (KeywordArgForCallCtor content) = prologify_KeywordArgForCall content
 prologify (CallableAnnotationCtor content) = prologify_CallableAnnotation content
@@ -2132,6 +2184,10 @@ prologify_ParamResolvedType' l fqn = printf "kb_param_has_resolved_type( %s, \'%
 
 prologify_ParamResolvedType :: ParamResolvedType -> String
 prologify_ParamResolvedType (ParamResolvedType (Param loc) (ResolvedType fqn)) = prologify_ParamResolvedType' loc (prologifyFqn fqn)
+
+prologify_VarResolvedType :: VarResolvedType -> String
+prologify_VarResolvedType (VarResolvedType (LocalVar loc) (ResolvedType fqn)) =
+    printf "kb_var_has_resolved_type( %s, \'%s\' )." (locationify loc) (prologifyFqn fqn)
 
 prologify_CallMethodOfClass' :: Location -> String -> Location -> String
 prologify_CallMethodOfClass' call method klass = printf "kb_call_method_of_class( %s, \'%s\', %s )." (locationify call) method (locationify klass)

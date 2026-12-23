@@ -12,6 +12,9 @@ import Kbgen
     , ImportedFromFile (..)
     , ImportedFromDir (..)
     , FieldReadOf1stPartyDirType (..)
+    , VarResolvedType (..)
+    , LocalVar (..)
+    , ResolvedType (..)
     , ImportedName (..)
     , MethodName (..)
     , prologifyFqn
@@ -260,8 +263,18 @@ testPrologifyFieldReadOf1stPartyDirType =
         expected = "kb_field_read_of_1st_party_dir_type( " ++ locationify loc ++ ", 'Send', 'Sender', 'notify' )."
     in prologify (FieldReadOf1stPartyDirTypeCtor r) `shouldBe` expected
 
+-- the declared type of a local : java.lang.String ( a synthetic java.lang import )
+testPrologifyVarResolvedType :: IO ()
+testPrologifyVarResolvedType =
+    let loc = sampleLoc 1
+        t = Fqn.ThirdPartyImport (Fqn.ThirdPartyImportContent "java.lang" [] (Just "String") (Just "String"))
+        r = VarResolvedType (LocalVar loc) (ResolvedType t)
+        expected = "kb_var_has_resolved_type( " ++ locationify loc ++ ", 'java.lang.String' )."
+    in prologify (VarResolvedTypeCtor r) `shouldBe` expected
+
 tests :: Spec
 tests = do
+    it' testPrologifyVarResolvedType "prologify_VarResolvedType should render kb_var_has_resolved_type( <local>, '<fqn>' )."
     it' testPrologifyFieldReadOf1stPartyDirType "prologify_FieldReadOf1stPartyDirType should render kb_field_read_of_1st_party_dir_type( <field read>, '<field>', '<type>', '<dir>' )."
     it' testPrologifyConstStringEscapesControlChars "kb_const_string escapes NUL and other control characters as prolog hex escapes"
     it' testPrologifyConstStringEscapesLineBreaks "kb_const_string escapes line breaks, so one fact = one line"
